@@ -16,9 +16,10 @@ def run_e2e_tests():
     print(f"🎭 開始執行全端 E2E 自動化測試，目標站台：{BASE_URL}")
 
     with sync_playwright() as p:
+        # 關鍵修正：加入 --headless=new 啟用原生無頭模式，避免容器內 Missing X server 錯誤
         browser = p.chromium.launch(
-            headless=False,  # 在 Docker 環境中，headless 模式可能需要額外設定，這裡先設為 False 方便除錯
-            args=["--no-sandbox", "--disable-dev-shm-usage"],
+            headless=True,
+            args=["--headless=new", "--no-sandbox", "--disable-dev-shm-usage"],
         )
         context = browser.new_context(viewport={"width": 1280, "height": 800})
         page = context.new_page()

@@ -1,4 +1,4 @@
-# 直接使用官方預裝好 Python、Playwright 1.49.1 與 Chromium 的映像檔
+# 使用官方預裝好 Python、Playwright 1.49.1 與 Chromium 的映像檔
 FROM mcr.microsoft.com/playwright/python:v1.49.1-noble
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# 1. 若未來有額外套件可透過 requirements.txt 安裝（playwright 本身已內建）
+# 1. 安裝套件
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -20,4 +20,5 @@ COPY test_e2e.py .
 
 RUN mkdir -p /app/reports
 
-CMD ["python", "test_e2e.py"]
+# 4. 使用 -u 強制即時輸出日誌，搭配 test_e2e.py 內的 --headless=new
+CMD ["python", "-u", "test_e2e.py"]
