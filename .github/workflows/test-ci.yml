@@ -1,0 +1,44 @@
+name: Fullstack E2E Automated Testing
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  # 允許在 GitHub Actions 頁面手動點擊按鈕觸發測試
+  workflow_dispatch:
+
+jobs:
+  e2e-test:
+    name: Docker Compose + Playwright E2E
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. 檢出專案程式碼
+        uses: actions/checkout@v4
+
+      - name: 2. 建立報告輸出目錄
+        run: mkdir -p reports
+
+      - name: 3. 啟動全端應用容器 (DB + API + Web) 並等待健康檢查通過
+        run: docker compose up -d --build --wait
+
+      - name: 4. 執行 Playwright 端對端自動化測試 (CRUD 驗證)
+        run: docker compose --profile test run --rm --build e2e-tester
+
+      - name: 5. 發生錯誤時印出後端與網頁日誌（方便除錯）
+        if: failure()
+        run: docker compose logs api web db
+
+      - name: 6. 上傳 E2E 測試截圖與 JSON 報告為 Artifact
+        # 無論測試成功或失敗（if: always()），都保留截圖證據供下載檢視
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-reports-${{ github.run_number }}
+          path: reports/
+          retention-days: 14
+
+      - name: 7. 清理所有測試容器與 Volume
+        if: always()
+        run: docker compose --profile test down -v
