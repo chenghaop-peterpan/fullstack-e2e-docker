@@ -5,3 +5,4 @@ __pycache__/
 venv/
 reports/*
 !reports/.gitkeep
+rag-qa/chroma_db/
