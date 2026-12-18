@@ -16,7 +16,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # 2. FastAPI 後端服務
+  # 2. FastAPI 後端服務（整合 CRUD + ChromaDB RAG + Gemini Tool Calling）
   api:
     build: ./backend
     container_name: fs-api
@@ -25,6 +25,15 @@ services:
       - "8030:8000"
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-supersecretpassword}@db:5432/${POSTGRES_DB:-expense_db}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_LLM_MODEL: ${GEMINI_LLM_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
+      AI_MOCK_MODE: ${AI_MOCK_MODE:-false}
+      REPO_DOCS_DIR: /repo_docs
+      CHROMA_DIR: /app/chroma_db
+    volumes:
+      - ./rag-qa/chroma_db:/app/chroma_db
+      - .:/repo_docs:ro
     depends_on:
       db:
         condition: service_healthy
@@ -34,7 +43,7 @@ services:
       timeout: 5s
       retries: 5
 
-# 3. Nginx 前端 + 反向代理服務
+  # 3. Nginx 前端 + 反向代理服務
   web:
     build: ./frontend
     container_name: fs-web

@@ -67,7 +67,7 @@ def run_e2e_tests():
 
             # 重新整理頁面（F5），確保資料真的寫入 PostgreSQL 而非僅前端假象
             page.reload(wait_until="networkidle")
-            reloaded_row = page.locator("tr", has_text=test_item_name)
+            reloaded_row = page.locator(f'tr[data-item-id="{item_id}"]')
             expect(reloaded_row.locator(".item-amount")).to_have_text("$3200")
 
             shot_update = f"e2e_{run_id}_2_updated.png"
@@ -79,12 +79,33 @@ def run_e2e_tests():
             # 步驟 4：刪除測試資料並確認從畫面消失 (DELETE)
             # --------------------------------------------------
             reloaded_row.locator(".btn-del").click()
-            expect(page.locator("tr", has_text=test_item_name)).to_have_count(0, timeout=5000)
+            expect(page.locator(f'tr[data-item-id="{item_id}"]')).to_have_count(0, timeout=5000)
 
             shot_delete = f"e2e_{run_id}_3_deleted.png"
             page.screenshot(path=os.path.join(REPORT_DIR, shot_delete), full_page=True)
             steps_log.append({"step": "4_delete_item_DELETE", "status": "PASS", "screenshot": shot_delete})
             print("✅ [4/4] 刪除項目驗證通過，測試資料已清理完畢")
+
+            # --------------------------------------------------
+            # 步驟 5：驗證 AI 專案與記帳助手面板互動 (RAG + Tool Calling / Mock)
+            # --------------------------------------------------
+            ai_status = page.request.get(f"{BASE_URL}/api/ai/status").json()
+            expect(page.locator("#ai-chat-form")).to_be_visible(timeout=5000)
+            page.fill("#ai-question", "目前總共花了多少錢？請簡述專案 Nginx 設定。")
+            page.click("#ai-submit")
+
+            ai_answer = page.locator("#ai-answer")
+            expect(ai_answer).to_be_visible(timeout=20000)
+            expect(ai_answer).not_to_contain_text("正在查詢知識庫與記帳資料...", timeout=20000)
+            if ai_status.get("mock_mode") or ai_status.get("configured"):
+                expect(ai_answer).not_to_contain_text("❌")
+            else:
+                expect(ai_answer).to_contain_text("GEMINI_API_KEY")
+
+            shot_ai = f"e2e_{run_id}_4_ai_assistant.png"
+            page.screenshot(path=os.path.join(REPORT_DIR, shot_ai), full_page=True)
+            steps_log.append({"step": "5_ai_assistant_chat", "status": "PASS", "screenshot": shot_ai})
+            print("✅ [5/5] AI 專案與記帳助手互動驗證通過")
 
             overall_status = "PASS"
 

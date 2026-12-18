@@ -8,7 +8,7 @@
     :root {
       --bg: #0f172a; --card: #1e293b; --border: #334155;
       --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6;
-      --success: #10b981; --danger: #ef4444;
+      --success: #10b981; --danger: #ef4444; --warning: #f59e0b;
     }
     * { box-sizing: border-box; }
     body {
@@ -16,9 +16,10 @@
       background: var(--bg); color: var(--text);
       margin: 0; padding: 2rem;
     }
-    .container { max-width: 900px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+    .container { max-width: 960px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; gap: 1rem; flex-wrap: wrap; }
     h1 { margin: 0; font-size: 1.5rem; }
+    h2 { margin: 0; font-size: 1.15rem; }
     .stats { display: flex; gap: 1rem; }
     .stat-box {
       background: var(--card); border: 1px solid var(--border);
@@ -29,13 +30,16 @@
       border-radius: 10px; padding: 1.25rem; margin-bottom: 1.5rem;
     }
     .form-grid { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 0.75rem; }
+    .ai-form-grid { display: grid; grid-template-columns: 1fr auto; gap: 0.75rem; margin-top: 0.75rem; }
     input, select, button {
       padding: 0.6rem 0.8rem; border-radius: 6px; border: 1px solid var(--border);
       background: #0f172a; color: var(--text); font-size: 0.9rem;
     }
     button { cursor: pointer; font-weight: 600; border: none; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: white; }
-    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-secondary { background: #334155; color: var(--text); }
     .btn-sm { padding: 0.35rem 0.65rem; font-size: 0.8rem; margin-right: 0.3rem; }
     .btn-edit { background: #475569; color: white; }
     .btn-save { background: var(--success); color: #052e16; }
@@ -44,10 +48,67 @@
     th, td { text-align: left; padding: 0.85rem; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-size: 0.85rem; }
     .badge {
+      display: inline-block;
       padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem;
       background: rgba(59,130,246,0.2); color: #60a5fa;
     }
+    .badge-success { background: rgba(16,185,129,0.2); color: #34d399; }
+    .badge-warning { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .badge-danger { background: rgba(239,68,68,0.2); color: #f87171; }
     .edit-input { width: 110px; padding: 0.3rem 0.5rem; }
+    .error-banner {
+      display: none;
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      background: rgba(239,68,68,0.15);
+      border: 1px solid var(--danger);
+      color: #fca5a5;
+      font-size: 0.9rem;
+    }
+    .ai-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .ai-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); }
+    .ai-prompts { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.85rem; }
+    .ai-prompt-chip {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 0.35rem 0.65rem;
+      border-radius: 999px;
+    }
+    .ai-prompt-chip:hover { color: var(--text); border-color: var(--primary); }
+    .ai-result {
+      margin-top: 1rem;
+      padding: 1rem;
+      border-radius: 8px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      display: none;
+    }
+    .ai-answer {
+      white-space: pre-wrap;
+      line-height: 1.6;
+      font-size: 0.94rem;
+    }
+    .ai-tags {
+      margin-top: 0.75rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      align-items: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -60,11 +121,13 @@
       </div>
     </header>
 
+    <div id="error-banner" class="error-banner"></div>
+
     <!-- 新增消費表單 (POST) -->
     <div class="panel">
       <form id="create-form" class="form-grid">
         <input type="text" id="input-name" placeholder="項目名稱 (例: 購買機械鍵盤)" required>
-        <input type="number" id="input-amount" placeholder="金額 (例: 3500)" step="1" required>
+        <input type="number" id="input-amount" placeholder="金額 (例: 3500)" step="1" min="0" required>
         <select id="input-category">
           <option value="3C周邊">3C周邊</option>
           <option value="飲食" selected>飲食</option>
@@ -90,89 +153,342 @@
         <tbody id="items-tbody"></tbody>
       </table>
     </div>
+
+    <!-- AI 專案知識庫 RAG + 記帳查詢助手 -->
+    <section class="panel" aria-label="AI 助手">
+      <div class="ai-header">
+        <h2>🤖 AI 專案與記帳助手</h2>
+        <div class="ai-meta">
+          <span id="ai-status-badge" class="badge">檢查狀態中...</span>
+          <span id="ai-index-info">向量索引：檢查中</span>
+          <button type="button" id="btn-ai-ingest" class="btn-sm btn-secondary">重建專案知識庫</button>
+        </div>
+      </div>
+
+      <div class="ai-prompts">
+        <button type="button" class="ai-prompt-chip" data-prompt="目前消費總筆數與各分類花費統計是多少？">統計各分類總花費</button>
+        <button type="button" class="ai-prompt-chip" data-prompt="這個專案的 Nginx 是怎麼反向代理 /api/ 請求的？">Nginx 反向代理說明</button>
+        <button type="button" class="ai-prompt-chip" data-prompt="幫我總結目前消費明細，並說明資料存在後端哪個資料庫模型？">消費統計 + 資料庫模型</button>
+      </div>
+
+      <form id="ai-chat-form" class="ai-form-grid">
+        <input type="text" id="ai-question" placeholder="問我消費統計（如：3C周邊花多少？）或專案架構（如：E2E 怎麼測試？）" required>
+        <button type="submit" id="ai-submit" class="btn-primary">提問</button>
+      </form>
+
+      <div id="ai-result" class="ai-result">
+        <div id="ai-answer" class="ai-answer"></div>
+        <div id="ai-meta-tags" class="ai-tags" style="display:none;"></div>
+      </div>
+    </section>
   </div>
 
   <script>
     const API_BASE = "/api/items";
+    const AI_BASE = "/api/ai";
+    const itemsMap = new Map();
+
+    function showError(message) {
+      const banner = document.getElementById("error-banner");
+      if (!message) {
+        banner.style.display = "none";
+        banner.textContent = "";
+        return;
+      }
+      banner.textContent = message;
+      banner.style.display = "block";
+    }
+
+    async function fetchJson(url, options = {}) {
+      const res = await fetch(url, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || `請求失敗 (HTTP ${res.status})`);
+      }
+      return data;
+    }
 
     // 1. GET：載入清單與總支出
     async function loadItems() {
-      const res = await fetch(API_BASE);
-      const data = await res.json();
+      try {
+        const data = await fetchJson(API_BASE);
+        showError("");
+        document.getElementById("stat-count").textContent = data.count;
+        document.getElementById("stat-total").textContent = data.total_amount;
 
-      document.getElementById("stat-count").textContent = data.count;
-      document.getElementById("stat-total").textContent = data.total_amount;
+        const tbody = document.getElementById("items-tbody");
+        tbody.innerHTML = "";
+        itemsMap.clear();
 
-      const tbody = document.getElementById("items-tbody");
-      tbody.innerHTML = "";
+        data.items.forEach(item => {
+          itemsMap.set(item.id, item);
 
-      data.items.forEach(item => {
-        const tr = document.createElement("tr");
-        tr.setAttribute("data-item-id", item.id);
-        tr.innerHTML = `
-          <td>#${item.id}</td>
-          <td><span class="badge">${item.category}</span></td>
-          <td class="item-name"><strong>${item.name}</strong></td>
-          <td class="item-amount" data-value="${item.amount}">$${item.amount}</td>
-          <td class="item-actions">
-            <button class="btn-sm btn-edit" onclick="enableEdit(${item.id}, '${item.name.replace(/'/g, "\\'")}', ${item.amount})">編輯</button>
-            <button class="btn-sm btn-del" onclick="deleteItem(${item.id})">刪除</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
+          const tr = document.createElement("tr");
+          tr.setAttribute("data-item-id", item.id);
+
+          const idTd = document.createElement("td");
+          idTd.textContent = `#${item.id}`;
+
+          const catTd = document.createElement("td");
+          const catBadge = document.createElement("span");
+          catBadge.className = "badge";
+          catBadge.textContent = item.category;
+          catTd.appendChild(catBadge);
+
+          const nameTd = document.createElement("td");
+          nameTd.className = "item-name";
+          const strong = document.createElement("strong");
+          strong.textContent = item.name;
+          nameTd.appendChild(strong);
+
+          const amountTd = document.createElement("td");
+          amountTd.className = "item-amount";
+          amountTd.setAttribute("data-value", item.amount);
+          amountTd.textContent = `$${item.amount}`;
+
+          const actionTd = document.createElement("td");
+          actionTd.className = "item-actions";
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn-sm btn-edit";
+          editBtn.textContent = "編輯";
+          editBtn.addEventListener("click", () => enableEdit(item.id));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-sm btn-del";
+          delBtn.textContent = "刪除";
+          delBtn.addEventListener("click", () => deleteItem(item.id));
+
+          actionTd.append(editBtn, delBtn);
+          tr.append(idTd, catTd, nameTd, amountTd, actionTd);
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        showError(`載入記帳資料失敗：${err.message}`);
+      }
     }
 
     // 2. POST：新增項目
     document.getElementById("create-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const payload = {
-        name: document.getElementById("input-name").value,
+        name: document.getElementById("input-name").value.trim(),
         amount: parseFloat(document.getElementById("input-amount").value),
         category: document.getElementById("input-category").value,
       };
-      await fetch(API_BASE, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      document.getElementById("input-name").value = "";
-      document.getElementById("input-amount").value = "";
-      loadItems();
+      try {
+        await fetchJson(API_BASE, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        document.getElementById("input-name").value = "";
+        document.getElementById("input-amount").value = "";
+        await loadItems();
+      } catch (err) {
+        showError(`新增失敗：${err.message}`);
+      }
     });
 
     // 3-1. 切換為行內編輯模式
-    function enableEdit(id, currentName, currentAmount) {
+    function enableEdit(id) {
+      const item = itemsMap.get(id);
+      if (!item) return;
+
       const tr = document.querySelector(`tr[data-item-id="${id}"]`);
-      tr.querySelector(".item-name").innerHTML = `<input type="text" class="edit-input edit-name" value="${currentName}">`;
-      tr.querySelector(".item-amount").innerHTML = `<input type="number" class="edit-input edit-amount" value="${currentAmount}">`;
-      tr.querySelector(".item-actions").innerHTML = `
-        <button class="btn-sm btn-save" onclick="saveEdit(${id})">儲存</button>
-        <button class="btn-sm btn-edit" onclick="loadItems()">取消</button>
-      `;
+      const nameTd = tr.querySelector(".item-name");
+      const amountTd = tr.querySelector(".item-amount");
+      const actionTd = tr.querySelector(".item-actions");
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "edit-input edit-name";
+      nameInput.value = item.name;
+      nameTd.replaceChildren(nameInput);
+
+      const amountInput = document.createElement("input");
+      amountInput.type = "number";
+      amountInput.className = "edit-input edit-amount";
+      amountInput.min = "0";
+      amountInput.value = item.amount;
+      amountTd.replaceChildren(amountInput);
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn-sm btn-save";
+      saveBtn.textContent = "儲存";
+      saveBtn.addEventListener("click", () => saveEdit(id));
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn-sm btn-edit";
+      cancelBtn.textContent = "取消";
+      cancelBtn.addEventListener("click", () => loadItems());
+
+      actionTd.replaceChildren(saveBtn, cancelBtn);
     }
 
     // 3-2. PUT：送出修改
     async function saveEdit(id) {
       const tr = document.querySelector(`tr[data-item-id="${id}"]`);
-      const newName = tr.querySelector(".edit-name").value;
+      const newName = tr.querySelector(".edit-name").value.trim();
       const newAmount = parseFloat(tr.querySelector(".edit-amount").value);
+      if (!newName || Number.isNaN(newAmount) || newAmount < 0) {
+        showError("請輸入有效的項目名稱與大於等於 0 的金額。");
+        return;
+      }
 
-      await fetch(`${API_BASE}/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName, amount: newAmount }),
-      });
-      loadItems();
+      try {
+        await fetchJson(`${API_BASE}/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: newName, amount: newAmount }),
+        });
+        await loadItems();
+      } catch (err) {
+        showError(`更新失敗：${err.message}`);
+      }
     }
 
     // 4. DELETE：刪除項目
     async function deleteItem(id) {
-      await fetch(`${API_BASE}/${id}`, { method: "DELETE" });
-      loadItems();
+      try {
+        await fetchJson(`${API_BASE}/${id}`, { method: "DELETE" });
+        await loadItems();
+      } catch (err) {
+        showError(`刪除失敗：${err.message}`);
+      }
     }
 
+    // 5. AI 助手狀態載入
+    async function loadAIStatus() {
+      const badge = document.getElementById("ai-status-badge");
+      const indexInfo = document.getElementById("ai-index-info");
+      const ingestBtn = document.getElementById("btn-ai-ingest");
+      try {
+        const status = await fetchJson(`${AI_BASE}/status`);
+        badge.className = "badge";
+        if (status.mock_mode) {
+          badge.classList.add("badge-warning");
+          badge.textContent = "Mock AI 模式";
+        } else if (status.configured) {
+          badge.classList.add("badge-success");
+          badge.textContent = "Gemini 已連線";
+        } else {
+          badge.classList.add("badge-danger");
+          badge.textContent = "未設定 GEMINI_API_KEY";
+        }
+
+        indexInfo.textContent = status.index_ready
+          ? `向量索引：已就緒 (${status.indexed_chunks} 區塊)`
+          : "向量索引：尚未建立";
+        ingestBtn.disabled = !status.configured;
+      } catch (err) {
+        badge.className = "badge badge-danger";
+        badge.textContent = "狀態取得失敗";
+        indexInfo.textContent = err.message;
+      }
+    }
+
+    // 6. 重建專案向量知識庫
+    document.getElementById("btn-ai-ingest").addEventListener("click", async () => {
+      const btn = document.getElementById("btn-ai-ingest");
+      btn.disabled = true;
+      btn.textContent = "建立索引中...";
+      try {
+        const res = await fetchJson(`${AI_BASE}/ingest`, { method: "POST" });
+        showError("");
+        await loadAIStatus();
+        const resultBox = document.getElementById("ai-result");
+        const answerEl = document.getElementById("ai-answer");
+        const tagsEl = document.getElementById("ai-meta-tags");
+        resultBox.style.display = "block";
+        answerEl.textContent = `已完成專案知識庫索引：共讀取 ${res.indexed_files} 個檔案，產生 ${res.indexed_chunks} 個向量區塊。`;
+        tagsEl.style.display = "none";
+      } catch (err) {
+        showError(`重建索引失敗：${err.message}`);
+      } finally {
+        btn.textContent = "重建專案知識庫";
+        await loadAIStatus();
+      }
+    });
+
+    // 7. 範例提示詞快速填入
+    document.querySelectorAll(".ai-prompt-chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const input = document.getElementById("ai-question");
+        input.value = btn.getAttribute("data-prompt") || "";
+        input.focus();
+      });
+    });
+
+    // 8. 送出 AI 問答
+    document.getElementById("ai-chat-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("ai-question");
+      const submitBtn = document.getElementById("ai-submit");
+      const resultBox = document.getElementById("ai-result");
+      const answerEl = document.getElementById("ai-answer");
+      const tagsEl = document.getElementById("ai-meta-tags");
+
+      const question = input.value.trim();
+      if (!question) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "思考中...";
+      resultBox.style.display = "block";
+      answerEl.textContent = "正在查詢知識庫與記帳資料...";
+      tagsEl.style.display = "none";
+      tagsEl.replaceChildren();
+
+      try {
+        const res = await fetchJson(`${AI_BASE}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question }),
+        });
+        showError("");
+        answerEl.textContent = res.answer;
+
+        const tagItems = [];
+        if (Array.isArray(res.tools_used) && res.tools_used.length > 0) {
+          const label = document.createElement("span");
+          label.textContent = "呼叫工具:";
+          tagItems.push(label);
+          res.tools_used.forEach(t => {
+            const chip = document.createElement("span");
+            chip.className = "badge badge-success";
+            chip.textContent = t;
+            tagItems.push(chip);
+          });
+        }
+        if (Array.isArray(res.sources) && res.sources.length > 0) {
+          const label = document.createElement("span");
+          label.textContent = "參考檔案:";
+          tagItems.push(label);
+          res.sources.forEach(s => {
+            const chip = document.createElement("span");
+            chip.className = "badge";
+            chip.textContent = s;
+            tagItems.push(chip);
+          });
+        }
+        if (tagItems.length > 0) {
+          tagsEl.replaceChildren(...tagItems);
+          tagsEl.style.display = "flex";
+        }
+      } catch (err) {
+        answerEl.textContent = `❌ 無法取得 AI 回覆：${err.message}`;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "提問";
+      }
+    });
+
     loadItems();
+    loadAIStatus();
   </script>
 </body>
 </html>

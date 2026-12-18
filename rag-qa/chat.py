@@ -2,14 +2,17 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 import chromadb
+from chromadb.config import Settings as ChromaSettings
 from llama_index.core import VectorStoreIndex, Settings
 from llama_index.vector_stores.chroma import ChromaVectorStore
 from llama_index.llms.google_genai import GoogleGenAI
 from llama_index.embeddings.google_genai import GoogleGenAIEmbedding
 
 RAG_DIR = Path(__file__).resolve().parent
-REPO_ROOT = RAG_DIR.parent
-CHROMA_PATH = RAG_DIR / "chroma_db"
+REPO_ROOT = Path(os.getenv("REPO_ROOT_DIR", str(RAG_DIR.parent))).resolve()
+CHROMA_PATH = Path(os.getenv("CHROMA_DIR", str(RAG_DIR / "chroma_db"))).resolve()
+LLM_MODEL = os.getenv("GEMINI_LLM_MODEL", "gemini-3.5-flash-lite")
+EMBED_MODEL = os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
 
 load_dotenv(REPO_ROOT / ".env")
 
@@ -23,11 +26,14 @@ def start_chat():
         return
 
     # 設定 Gemini LLM 與 Embedding 模型
-    Settings.llm = GoogleGenAI(model="gemini-2.5-flash")
-    Settings.embed_model = GoogleGenAIEmbedding(model_name="text-embedding-004")
+    Settings.llm = GoogleGenAI(model=LLM_MODEL)
+    Settings.embed_model = GoogleGenAIEmbedding(model_name=EMBED_MODEL)
 
     # 載入本地 Chroma 向量庫
-    db = chromadb.PersistentClient(path=str(CHROMA_PATH))
+    db = chromadb.PersistentClient(
+        path=str(CHROMA_PATH),
+        settings=ChromaSettings(anonymized_telemetry=False),
+    )
     chroma_collection = db.get_or_create_collection("repo_docs")
     vector_store = ChromaVectorStore(chroma_collection=chroma_collection)
 
