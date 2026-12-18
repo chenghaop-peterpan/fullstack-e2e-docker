@@ -55,12 +55,15 @@ def run_e2e_tests():
             # --------------------------------------------------
             # 步驟 3：行內編輯修改金額並重新整理驗證持久化 (PUT + DB)
             # --------------------------------------------------
-            target_row.locator(".btn-edit").click()
-            target_row.locator(".edit-amount").fill("3200")
-            target_row.locator(".btn-save").click()
+            item_id = target_row.get_attribute("data-item-id")
+            assert item_id is not None, "找不到項目的 data-item-id"
+            editing_row = page.locator(f'tr[data-item-id="{item_id}"]')
+            editing_row.locator(".btn-edit").click()
+            editing_row.locator(".edit-amount").fill("3200")
+            editing_row.locator(".btn-save").click()
 
             # 驗證畫面即時更新為 $3200
-            expect(target_row.locator(".item-amount")).to_have_text("$3200", timeout=5000)
+            expect(editing_row.locator(".item-amount")).to_have_text("$3200", timeout=5000)
 
             # 重新整理頁面（F5），確保資料真的寫入 PostgreSQL 而非僅前端假象
             page.reload(wait_until="networkidle")
